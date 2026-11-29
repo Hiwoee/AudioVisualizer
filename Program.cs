@@ -46,6 +46,7 @@ internal static class Program
             "showpeakbars=true",
             "; 1 for spectrum, 2 mirrored",
             "mode=1",
+            "fade=0",
             "stayontop=true",
             "position=bottom-right",
             "monitor=0",

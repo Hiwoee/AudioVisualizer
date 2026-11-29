@@ -59,7 +59,7 @@ public sealed class VisualizerOverlay : OverlayWindow
     private long  _lastFrameTime;
 
     private VisualizerSettings _settings;
-    private SolidBrush         _barBrush = new(Color.Empty);
+    private Brush              _barBrush = new SolidBrush(Color.Empty);
 
     private IWaveIn?                     _capture;
     private int?                         _ignoredProcess;
@@ -106,7 +106,7 @@ public sealed class VisualizerOverlay : OverlayWindow
         _settings = n;
 
         _barBrush.Dispose();
-        _barBrush = new SolidBrush(settings.Color);
+        _barBrush = CreateBarBrush(settings.Color, n.Fade, n.Height);
 
         Array.Resize(ref _smoothedLevels, n.BarCount);
         Array.Resize(ref _peakLevels,     n.BarCount);
@@ -118,6 +118,14 @@ public sealed class VisualizerOverlay : OverlayWindow
         Place(n.Position, n.Width, n.Height, n.Monitor);
         SetupRenderTimer();
         Redraw();
+    }
+
+    private static Brush CreateBarBrush(Color color, int fade, int height)
+    {
+        if (fade == 0) return new SolidBrush(color);
+
+        var top = Color.FromArgb(color.A * (100 - fade) / 100, color);
+        return new LinearGradientBrush(new Rectangle(0, -1, 1, height + 2), top, color, LinearGradientMode.Vertical);
     }
 
     protected override void Draw(Graphics g)

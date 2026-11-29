@@ -210,6 +210,15 @@ public sealed class OverlayApp : ApplicationContext
         _stayOnTop             = !_stayOnTop;
         _stayOnTopItem.Checked = _stayOnTop;
         foreach (var overlay in _open) overlay?.SetStayOnTop(_stayOnTop);
+
+        try
+        {
+            Ini.SetValue(_settingsPath, "config", "stayontop", _stayOnTop ? "true" : "false");
+        }
+        catch (Exception ex)
+        {
+            Warn($"Couldn't save Stay on top to settings.ini:\n{ex.Message}");
+        }
     }
 
     private void Exit()

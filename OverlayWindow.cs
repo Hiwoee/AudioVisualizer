@@ -101,7 +101,6 @@ public abstract class OverlayWindow : Form
         FormBorderStyle = FormBorderStyle.None;
         ShowInTaskbar   = false;
         StartPosition   = FormStartPosition.Manual;
-        TopMost         = true;
 
         HandleCreated += (_, _) =>
         {
@@ -117,6 +116,7 @@ public abstract class OverlayWindow : Form
     public void SetStayOnTop(bool stayOnTop)
     {
         _stayOnTop = stayOnTop;
+        TopMost    = stayOnTop;
         ApplyStayOnTop();
     }
 

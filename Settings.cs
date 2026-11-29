@@ -40,6 +40,7 @@ public sealed class VisualizerSettings
     public int    Barspacing      { get; }
     public bool   Showpeakbars    { get; }
     public int    Mode            { get; }
+    public int    Fade            { get; }
     public bool   Mirrored        => Mode == 2;
     public bool   Showprogressbar { get; }
     public string Position        { get; }
@@ -60,6 +61,7 @@ public sealed class VisualizerSettings
         Barspacing   = Math.Max  (Ini.ReadInt  (data, "config", "barspacing",   0),   0);
         Showpeakbars =            Ini.ReadBool (data, "config", "showpeakbars", true);
         Mode         = Math.Clamp(Ini.ReadInt  (data, "config", "mode",         1),   1, 2);
+        Fade         = Math.Clamp(Ini.ReadInt  (data, "config", "fade",         0),   0, 100);
 
         Position = (Ini.RawValue(data, "config", "position") ?? "bottom-right").ToLowerInvariant();
         Monitor  = Math.Max(Ini.ReadInt(data, "config", "monitor", 0), 0);
