@@ -39,9 +39,12 @@ public sealed class VisualizerSettings
     public int    Height          { get; }
     public int    Barspacing      { get; }
     public bool   Showpeakbars    { get; }
+    public int    Mode            { get; }
+    public bool   Mirrored        => Mode == 2;
     public bool   Showprogressbar { get; }
     public string Position        { get; }
     public int    Monitor         { get; }
+    public string IgnoreApp       { get; }
 
     public bool Mediainfo      { get; }
     public bool Showtitle      { get; }
@@ -56,9 +59,11 @@ public sealed class VisualizerSettings
         Height       = Math.Max  (Ini.ReadInt  (data, "config", "height",       150), 50);
         Barspacing   = Math.Max  (Ini.ReadInt  (data, "config", "barspacing",   0),   0);
         Showpeakbars =            Ini.ReadBool (data, "config", "showpeakbars", true);
+        Mode         = Math.Clamp(Ini.ReadInt  (data, "config", "mode",         1),   1, 2);
 
         Position = (Ini.RawValue(data, "config", "position") ?? "bottom-right").ToLowerInvariant();
         Monitor  = Math.Max(Ini.ReadInt(data, "config", "monitor", 0), 0);
+        IgnoreApp = Ini.RawValue(data, "config", "ignoreapp") ?? "Discord.exe";
 
         Mediainfo       = Ini.ReadBool(data, "mediainfo", "mediainfo",      true);
         Showtitle       = Ini.ReadBool(data, "mediainfo", "showtitle",      true);
