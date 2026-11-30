@@ -69,6 +69,7 @@ public sealed class AppExcludingCapture : IWaveIn
         }
     }
 
+    // asks Windows to skip one app
     private static AppExcludingCapture Create(int processId)
     {
         IntPtr parameters = Marshal.AllocHGlobal(Marshal.SizeOf<ActivationParams>());
@@ -131,6 +132,7 @@ public sealed class AppExcludingCapture : IWaveIn
         else _thread.Join(1000);
     }
 
+    // capture loop on its own thread. i think.
     private void Run()
     {
         Exception? error = null;

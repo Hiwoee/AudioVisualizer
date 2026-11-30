@@ -28,7 +28,9 @@ public sealed class VisualizerOverlay : OverlayWindow
     private const uint TimerAllAccess      = 0x001F0003;
     private const uint WaitInfinite        = 0xFFFFFFFF;
 
-    private const int FftSize = 4096;
+    private const int   FftSize       = 4096;
+    private const float MinHz         = 20f;
+    private const float MirroredMinHz = 40f;
 
     private readonly float[]   _fftBuffer  = new float[FftSize];
     private readonly Complex[] _fftComplex = new Complex[FftSize];
@@ -38,6 +40,7 @@ public sealed class VisualizerOverlay : OverlayWindow
 
     private static readonly float[] HannWindow = BuildHannWindow();
 
+    // softens the edges so the fft doesn't freak out
     private static float[] BuildHannWindow()
     {
         var w = new float[FftSize];
@@ -49,6 +52,14 @@ public sealed class VisualizerOverlay : OverlayWindow
     private float[] _smoothedLevels = [];
     private float[] _peakLevels     = [];
     private float[] _rawTargets     = [];
+
+    private const float FakedKnee  = 0.45f;
+    private const float FakedMinHz = 30f;
+    private const float FakedMaxHz = 7000f;
+    private const float FakedTilt      = 0.75f;
+    private const float FakedTiltRefHz = 1000f;
+    private const float FakedSpread    = 1.5f;
+    private const float FakedSpreadBars = 128f;
 
     private float _dynamicCeiling = 0.01f;
 
@@ -73,6 +84,7 @@ public sealed class VisualizerOverlay : OverlayWindow
     private int                _framePending;
     private bool               _isDisposed;
 
+    // gets the audio going and starts drawing
     public VisualizerOverlay(AppSettings settings)
     {
         _settings  = settings.Visualizer;
@@ -120,6 +132,7 @@ public sealed class VisualizerOverlay : OverlayWindow
         Redraw();
     }
 
+    // gradient when fade is on
     private static Brush CreateBarBrush(Color color, int fade, int height)
     {
         if (fade == 0) return new SolidBrush(color);
@@ -128,6 +141,7 @@ public sealed class VisualizerOverlay : OverlayWindow
         return new LinearGradientBrush(new Rectangle(0, -1, 1, height + 2), top, color, LinearGradientMode.Vertical);
     }
 
+    // bars first, song stuff on top
     protected override void Draw(Graphics g)
     {
         if (_capture is null) return;
@@ -162,9 +176,11 @@ public sealed class VisualizerOverlay : OverlayWindow
         _trackInfo.Draw(g, Width, Height);
     }
 
+    // pitch scale like human hearing
     private static float HzToMel(float hz) => 2595f * MathF.Log10(1f + hz / 700f);
     private static float MelToHz(float mel) => 700f * (MathF.Pow(10f, mel / 2595f) - 1f);
 
+    // turns sound into bar heights
     private void ProcessSpectrum(VisualizerSettings settings)
     {
         RunFFT();
@@ -172,8 +188,9 @@ public sealed class VisualizerOverlay : OverlayWindow
         int   barCount   = BandCount(settings);
         float sampleRate = _capture?.WaveFormat.SampleRate ?? 44100f;
         float nyquist = sampleRate / 2f;
-        float displayMaxHz = Math.Min(12500f, nyquist);
-        float melMin = HzToMel(20f);
+        bool  faked        = IsFaked(settings);
+        float displayMaxHz = Math.Min(faked ? FakedMaxHz : 12500f, nyquist);
+        float melMin = HzToMel(faked ? FakedMinHz : settings.Mirrored ? MirroredMinHz : MinHz);
         float melMax = HzToMel(displayMaxHz);
         float tDivisor   = Math.Max(1, barCount - 1);
 
@@ -191,6 +208,8 @@ public sealed class VisualizerOverlay : OverlayWindow
             for (int b = binLow; b < binHigh; b++)
                 energy = Math.Max(energy, _magnitudes[b]);
 
+            if (faked) energy *= MathF.Pow(Math.Max(1f, MathF.Sqrt(freqLow * freqHigh) / FakedTiltRefHz), FakedTilt);
+
             float db         = energy > 0f ? 20f * MathF.Log10(energy) : -120f;
             float normalized = Math.Clamp((db + 65f) / 65f, 0f, 1f);
             float final      = MathF.Pow(normalized, 0.6f);
@@ -202,22 +221,26 @@ public sealed class VisualizerOverlay : OverlayWindow
 
             float gain = lowBoost * midShape * highBoost;
 
-            final *= gain;
+            if (!faked) final *= gain;
             final *= 0.97f + 0.03f * MathF.Sin(i * 0.2f);
 
             _rawTargets[i] = final;
         }
 
-        ApplyGaussianSmooth(barCount, radius: 1, sigma: 0.8f);
+        ApplyGaussianSmooth(_rawTargets.AsSpan(0, barCount), radius: 1, sigma: 0.8f);
         ApplyDynamicScale(settings, barCount);
     }
 
+    private static bool IsFaked(VisualizerSettings settings) => settings.Faked;
+
+    // half the bars when mirrored
     private static int BandCount(VisualizerSettings settings)
     {
         int barCount = Math.Max(1, settings.BarCount);
         return settings.Mirrored ? (barCount + 1) / 2 : barCount;
     }
 
+    // last 4096 samples to frequencies
     private void RunFFT()
     {
         int start = _fftWritePos;
@@ -236,8 +259,20 @@ public sealed class VisualizerOverlay : OverlayWindow
         }
     }
 
-    private void ApplyGaussianSmooth(int barCount, int radius, float sigma)
+    // cava's monstercat filter 
+    // https://github.com/karlstav/cava/blob/master/cava.c
+    private static void SpreadPeaks(Span<float> values, float falloff)
     {
+        for (int i = 1; i < values.Length; i++)
+            values[i] = Math.Max(values[i], values[i - 1] / falloff);
+        for (int i = values.Length - 2; i >= 0; i--)
+            values[i] = Math.Max(values[i], values[i + 1] / falloff);
+    }
+
+    // blur values with neighbours
+    private static void ApplyGaussianSmooth(Span<float> values, int radius, float sigma)
+    {
+        int barCount = values.Length;
         Span<float> tmp = stackalloc float[barCount];
 
         for (int i = 0; i < barCount; i++)
@@ -248,15 +283,16 @@ public sealed class VisualizerOverlay : OverlayWindow
                 int ni = i + j;
                 if ((uint)ni >= (uint)barCount) continue;
                 float w = MathF.Exp(-0.5f * j * j / (sigma * sigma));
-                sum    += _rawTargets[ni] * w;
+                sum    += values[ni] * w;
                 weight += w;
             }
             tmp[i] = sum / weight;
         }
 
-        tmp.CopyTo(_rawTargets.AsSpan(0, barCount));
+        tmp.CopyTo(values);
     }
 
+    // auto-gain, then rise and fall
     private void ApplyDynamicScale(VisualizerSettings settings, int barCount)
     {
         float frameMax = 0f;
@@ -268,14 +304,28 @@ public sealed class VisualizerOverlay : OverlayWindow
             : Lerp(_dynamicCeiling, frameMax, PerFrame(0.04f));
         _dynamicCeiling = Math.Max(_dynamicCeiling, 0.01f);
 
-        float scale     = (settings.Sensitivity / 100f) / _dynamicCeiling;
         float rise      = PerFrame(0.8f);
         float fall      = PerFrame(0.06f);
         float peakDecay = MathF.Pow(0.96f, _frameStep);
+        bool  faked     = IsFaked(settings);
+
+        Span<float> targets = stackalloc float[barCount];
+        for (int i = 0; i < barCount; i++)
+        {
+            float level = _rawTargets[i] / _dynamicCeiling;
+            if (faked) level = (level - FakedKnee) / (1f - FakedKnee);
+            targets[i] = Math.Clamp(level * (settings.Sensitivity / 100f), 0f, 1f);
+        }
+
+        if (faked)
+        {
+            SpreadPeaks(targets, MathF.Pow(FakedSpread, FakedSpreadBars / Math.Max(1, settings.BarCount)));
+            ApplyGaussianSmooth(targets, radius: 3, sigma: 2.2f);
+        }
 
         for (int i = 0; i < barCount; i++)
         {
-            float target = Math.Clamp(_rawTargets[i] * scale, 0f, 1f);
+            float target = targets[i];
 
             _smoothedLevels[i] = _smoothedLevels[i] < target
                 ? Lerp(_smoothedLevels[i], target, rise)
@@ -302,6 +352,7 @@ public sealed class VisualizerOverlay : OverlayWindow
         base.Dispose(disposing);
     }
 
+    // skip ignoreapp else normal loopback
     private void SetupAudio()
     {
         IWaveIn? capture = null;
@@ -343,6 +394,7 @@ public sealed class VisualizerOverlay : OverlayWindow
         SetupAudio();
     }
 
+    // oldest process with that name
     private int? FindIgnoredApp()
     {
         string name = Path.GetFileNameWithoutExtension(_settings.IgnoreApp);
@@ -369,6 +421,7 @@ public sealed class VisualizerOverlay : OverlayWindow
     private void SetupRenderTimer()
         => _frameInterval = Stopwatch.Frequency / _settings.Fps;
 
+    // 0 idea whats happening here
     private void RenderLoop()
     {
         IntPtr timer = CreateWaitableTimerExW(IntPtr.Zero, null, TimerHighResolution, TimerAllAccess);
@@ -399,6 +452,7 @@ public sealed class VisualizerOverlay : OverlayWindow
         CloseHandle(timer);
     }
 
+    // if nothing happening then do nothing!
     private void RenderFrame()
     {
         _framePending = 0;
@@ -441,6 +495,7 @@ public sealed class VisualizerOverlay : OverlayWindow
         _barBrush.Dispose();
     }
 
+    // i don't think i need to comment this
     private static float Lerp(float a, float b, float t) => a + (b - a) * t;
 
     private float PerFrame(float share) => 1f - MathF.Pow(1f - share, _frameStep);

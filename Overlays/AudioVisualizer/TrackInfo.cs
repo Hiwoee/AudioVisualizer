@@ -65,6 +65,7 @@ public sealed class TrackInfo : IDisposable
     private float          _switchFade = 1f;
     private bool           _isDisposed;
 
+    // checks what's playing every second
     public TrackInfo(VisualizerSettings settings, Action redraw)
     {
         _settings = settings;
@@ -89,6 +90,7 @@ public sealed class TrackInfo : IDisposable
         if (!settings.Mediainfo) SetMedia(MediaSnapshot.Empty);
     }
 
+    // old and new track fade
     public void Draw(Graphics g, int width, int height)
     {
         g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
@@ -128,6 +130,7 @@ public sealed class TrackInfo : IDisposable
         if (current) DrawProgressBar(g, width, height, text);
     }
 
+    // fade
     private void UpdateMediaFade(bool shown)
     {
         long  now  = Environment.TickCount64;
@@ -150,6 +153,7 @@ public sealed class TrackInfo : IDisposable
         else              g.DrawImage(image, dest, 0, 0, image.Width, image.Height, GraphicsUnit.Pixel, fade);
     }
 
+    // cover, spotify icon and the title that scrolls
     private void DrawMediaInfo(Graphics g, int width, int height, MediaSnapshot media, Brush text, ImageAttributes? fade, bool current)
     {
         if (string.IsNullOrWhiteSpace(media.Title)) return;
@@ -232,6 +236,7 @@ public sealed class TrackInfo : IDisposable
         g.FillRectangle(bar, 0, height - 3, barW, 3);
     }
 
+    // spotify first if not then whatever windows has to offer, i love it fighting with anything i have open on youtube
     private async Task RefreshMediaAsync()
     {
         if (_isDisposed || _isRefreshingMedia || !_settings.Mediainfo) return;
@@ -339,6 +344,7 @@ public sealed class TrackInfo : IDisposable
         return null;
     }
 
+    // fade on song change
     private void SetMedia(MediaSnapshot snapshot)
     {
         bool empty    = ReferenceEquals(snapshot, MediaSnapshot.Empty);
@@ -364,6 +370,7 @@ public sealed class TrackInfo : IDisposable
         _coverTrack    = null;
     }
 
+    // fade end clean old cover
     private void DropPreviousMedia()
     {
         if (_previousMedia is not null && !ReferenceEquals(_previousMedia.AlbumArt, _media.AlbumArt))
