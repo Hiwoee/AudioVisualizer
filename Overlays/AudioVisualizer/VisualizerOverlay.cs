@@ -62,6 +62,11 @@ public sealed class VisualizerOverlay : OverlayWindow
     private const float FakedSpreadBars = 128f;
 
     private float _dynamicCeiling = 0.01f;
+    private float _levelDb        = AutoLevelTargetDb;
+
+    private const float AutoLevelTargetDb   = -36f;
+    private const float AutoLevelMaxShiftDb = 30f;
+    private const float SilentDb            = -110f;
 
     private const float Fps     = 64f;
     private const float MaxFrameStep = 6f;
@@ -193,6 +198,8 @@ public sealed class VisualizerOverlay : OverlayWindow
         float melMin = HzToMel(faked ? FakedMinHz : settings.Mirrored ? MirroredMinHz : MinHz);
         float melMax = HzToMel(displayMaxHz);
         float tDivisor   = Math.Max(1, barCount - 1);
+        float levelShift = settings.AutoLevel ? Math.Clamp(AutoLevelTargetDb - _levelDb, -AutoLevelMaxShiftDb, AutoLevelMaxShiftDb) : 0f;
+        float frameMaxDb = -120f;
 
         for (int i = 0; i < barCount; i++)
         {
@@ -211,7 +218,8 @@ public sealed class VisualizerOverlay : OverlayWindow
             if (faked) energy *= MathF.Pow(Math.Max(1f, MathF.Sqrt(freqLow * freqHigh) / FakedTiltRefHz), FakedTilt);
 
             float db         = energy > 0f ? 20f * MathF.Log10(energy) : -120f;
-            float normalized = Math.Clamp((db + 65f) / 65f, 0f, 1f);
+            frameMaxDb       = Math.Max(frameMaxDb, db);
+            float normalized = Math.Clamp((db + levelShift + 65f) / 65f, 0f, 1f);
             float final      = MathF.Pow(normalized, 0.6f);
 
             float t         = (float)i / tDivisor;
@@ -226,6 +234,9 @@ public sealed class VisualizerOverlay : OverlayWindow
 
             _rawTargets[i] = final;
         }
+
+        if (frameMaxDb > SilentDb)
+            _levelDb = Lerp(_levelDb, frameMaxDb, PerFrame(frameMaxDb > _levelDb ? 0.3f : 0.01f));
 
         ApplyGaussianSmooth(_rawTargets.AsSpan(0, barCount), radius: 1, sigma: 0.8f);
         ApplyDynamicScale(settings, barCount);

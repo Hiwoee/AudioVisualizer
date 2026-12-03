@@ -122,6 +122,12 @@ public abstract class OverlayWindow : Form
 
     protected override bool ShowWithoutActivation => true;
 
+    protected override void OnShown(EventArgs e)
+    {
+        base.OnShown(e);
+        ApplyStayOnTop();
+    }
+
     protected override CreateParams CreateParams
     {
         get

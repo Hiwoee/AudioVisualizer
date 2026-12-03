@@ -42,6 +42,7 @@ public sealed class VisualizerSettings
     public int    Mode            { get; }
     public int    Fade            { get; }
     public bool   Faked           { get; }
+    public bool   AutoLevel       { get; }
     public bool   Mirrored        => Mode == 2;
     public bool   Showprogressbar { get; }
     public string Position        { get; }
@@ -57,6 +58,7 @@ public sealed class VisualizerSettings
         Fps          = Math.Clamp(Ini.ReadInt  (data, "config", "fps",          90),  15, 240);
         BarCount     = Math.Clamp(Ini.ReadInt  (data, "config", "bars",         150), 1, 1000);
         Sensitivity  =            Ini.ReadFloat(data, "config", "sensitivity",  75f);
+        AutoLevel    =            Ini.ReadBool (data, "config", "autolevel",    false);
         Width        = Math.Max  (Ini.ReadInt  (data, "config", "width",        550), 100);
         Height       = Math.Max  (Ini.ReadInt  (data, "config", "height",       150), 50);
         Barspacing   = Math.Max  (Ini.ReadInt  (data, "config", "barspacing",   0),   0);
